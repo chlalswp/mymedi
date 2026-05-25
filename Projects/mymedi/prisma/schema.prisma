@@ -1,0 +1,107 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+}
+
+// ═══════════════════════════════════════
+// ENUM: 데이터 출처 (직접/OCR/외부 API)
+// ═══════════════════════════════════════
+enum RecordSource {
+  manual
+  ocr
+  api
+}
+
+// ═══════════════════════════════════════
+// 사용자
+// ═══════════════════════════════════════
+model User {
+  id             BigInt   @id @default(autoincrement())
+  email          String   @unique @db.VarChar(255)
+  passwordHash   String   @map("password_hash") @db.VarChar(60)
+  name           String   @db.VarChar(50)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  medicalRecords     MedicalRecord[]
+  examRecords        ExamRecord[]
+  vaccinationRecords VaccinationRecord[]
+
+  @@map("users")
+}
+
+// ═══════════════════════════════════════
+// 진료기록
+// ═══════════════════════════════════════
+model MedicalRecord {
+  id            BigInt       @id @default(autoincrement())
+  userId        BigInt       @map("user_id")
+  source        RecordSource @default(manual)
+  visitDate     DateTime     @map("visit_date") @db.Date
+  hospital      String       @db.VarChar(100)
+  department    String?      @db.VarChar(50)
+  diagnosis     String?      @db.Text  // 🔒 AES-256 암호화
+  prescription  String?      @db.Text  // 🔒 AES-256 암호화
+  doctorName    String?      @map("doctor_name") @db.VarChar(50)
+  externalId    String?      @map("external_id") @db.VarChar(50)
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, externalId], name: "userId_externalId")
+  @@index([userId, visitDate(sort: Desc)])
+  @@index([userId, hospital])
+  @@map("medical_records")
+}
+
+// ═══════════════════════════════════════
+// 검사기록
+// ═══════════════════════════════════════
+model ExamRecord {
+  id          BigInt       @id @default(autoincrement())
+  userId      BigInt       @map("user_id")
+  source      RecordSource @default(manual)
+  examDate    DateTime     @map("exam_date") @db.Date
+  examPlace   String       @map("exam_place") @db.VarChar(100)
+  examName    String       @map("exam_name") @db.VarChar(100)  // 🔒
+  resultValue String?      @map("result_value") @db.VarChar(100)  // 🔒
+  normalRange String?      @map("normal_range") @db.VarChar(50)
+  doctorNote  String?      @map("doctor_note") @db.Text  // 🔒
+  externalId  String?      @map("external_id") @db.VarChar(50)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, externalId], name: "userId_externalId")
+  @@index([userId, examDate(sort: Desc)])
+  @@map("exam_records")
+}
+
+// ═══════════════════════════════════════
+// 예방접종 기록
+// ═══════════════════════════════════════
+model VaccinationRecord {
+  id               BigInt   @id @default(autoincrement())
+  userId           BigInt   @map("user_id")
+  vaccineName      String   @map("vaccine_name") @db.VarChar(100)  // 🔒
+  vaccinatedDate   DateTime @map("vaccinated_date") @db.Date
+  doseNumber       Int?     @map("dose_number") @db.SmallInt
+  vaccinationPlace String?  @map("vaccination_place") @db.VarChar(100)
+  externalId       String?  @map("external_id") @db.VarChar(50)
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, externalId], name: "userId_externalId")
+  @@index([userId, vaccinatedDate(sort: Desc)])
+  @@map("vaccination_records")
+}
